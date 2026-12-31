@@ -1270,10 +1270,9 @@ function showNewYear() {
 
 function showWish() {
   writeText("wish");
-  sound.whooshAndBoom(0.32);
-  sound.crackle(0.5, 0.18);
-  sound.fireworksAtmo();
   sound.melody();
+  sound.fireworksMuted = true;
+  sound.stopFireworksAtmo();
   const baseText = getLines("wish").map((line) => line.text).join(" ");
   const skyWish = $("skyWish");
   if (activeWish) {
@@ -1401,6 +1400,7 @@ const SONG = [
 const sound = {
   ctx: null,
   on: true,
+  fireworksMuted: false,
 
   // Browsers only allow sound after a click or a touch
   unlock() {
@@ -1483,6 +1483,7 @@ const sound = {
 
   // Real pyrotechnic Zipper: rising rocket whoosh with tight ascending whistle & spark trail
   zipper(time) {
+    if (this.fireworksMuted) return;
     this.noise({ type: "lowpass", from: 480, to: 2900, volume: 0.62, time, attack: 0.22 });
     this.tone({ from: 460, to: 2450, volume: 0.08, time, attack: 0.45 });
     const pops = Math.max(4, Math.floor(time * 9));
@@ -1499,7 +1500,7 @@ const sound = {
 
   // Real pyrotechnic Crackle: crisp cascading spark clusters after a shell opens
   crackle(power = 0.6, startDelay = 0.32) {
-    if (!this.on) return;
+    if (!this.on || this.fireworksMuted) return;
     const scale = width < 700 || calm ? 16 : 24;
     const count = Math.round(scale * power);
     for (let i = 0; i < count; i++) {
@@ -1515,12 +1516,14 @@ const sound = {
 
   // Real pyrotechnic Salute: sharp high-impact report crack with brief concussive tail
   salute(power = 0.8) {
+    if (this.fireworksMuted) return;
     this.noise({ type: "bandpass", from: 1900, to: 420, volume: 0.55 * power, time: 0.22, attack: 0.004 });
     this.tone({ from: 210, to: 52, volume: 0.42 * power, time: 0.26, attack: 0.004 });
   },
 
   // Cinematic Whoosh & Boom: sweeping air rush into deep bass boom, echo and crackle
   whooshAndBoom(power) {
+    if (this.fireworksMuted) return;
     this.noise({ type: "bandpass", from: 420, to: 1450, volume: 0.22 * power, time: 0.14, attack: 0.02 });
     this.tone({ from: 135, to: 32, volume: 0.92 * power, time: 1.15 });
     this.noise({ type: "lowpass", from: 1500, to: 105, volume: 0.9 * power, time: 1.5 });
@@ -1531,7 +1534,7 @@ const sound = {
 
   // Ambient Fireworks Atmo: gentle distant sky rumbles & soft crackles while the greeting shines
   fireworksAtmo() {
-    if (!this.ctx) return;
+    if (!this.ctx || this.fireworksMuted) return;
     this.stopFireworksAtmo();
     this.atmo = this.ctx.createGain();
     this.atmo.gain.value = 0.45;
