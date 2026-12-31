@@ -1288,8 +1288,11 @@ function showWish() {
 
 function showShareCard() {
   setState("done");
-  $("share").inert = false;
-  $("share").classList.add("show");
+  const card = $("share");
+  card.inert = false;
+  root.style.setProperty("--board-h", `${card.offsetHeight}px`);
+  root.classList.add("board-open");
+  card.classList.add("show");
 }
 
 function playSmallFireworks() {
@@ -1322,7 +1325,7 @@ function resetShow() {
   $("share").classList.remove("show");
   $("share").inert = true;
   $("announce").textContent = "";
-  root.classList.remove("started", "missed");
+  root.classList.remove("started", "missed", "board-open");
   sound.stopMelody();
   sound.stopFireworksAtmo();
   sound.fireworksMuted = false;

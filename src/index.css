@@ -448,6 +448,18 @@ body {
   transform: translate(-50%, 0);
 }
 
+:root.board-open .sky-wish.show {
+  top: auto;
+  bottom: calc(var(--board-h, 330px) + 26px);
+}
+
+@media (max-height: 600px) {
+  :root.board-open .sky-wish.show {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 /* ---------- Wish Board (midnight slate-teal glass & warm gold accents) ---------- */
 
 .share {
