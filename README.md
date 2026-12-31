@@ -11,7 +11,7 @@ Visitors unlock the night sky through a mechanical keyboard passcode gate (`2027
 - **WebGL Flower Greeting** — **“Happy New Year”** (along with custom recipient and sender names) renders as gently rotating, luminous 5-petal flowers in WebGL with interactive pointer scattering.
 - **Wish Board & Shareable Links** — Write a custom wish (up to 90 characters), pick from quick-wish chips, copy or share the link via the native mobile share sheet, and display incoming wishes above the board and floating in the sky.
 - **Layered Rose Blossom Shortcut** — A floating, animated crimson-blush rose blossom links directly to [`@xenos_io`](https://t.me/xenos_ol) on Telegram with a burst of sparkles on click.
-- **Synthesized Audio** — Match strike, fuse sizzle, firework booms, key clicks, and *Auld Lang Syne* generated in code via Web Audio (with a mute toggle and no external audio files).
+- **Synthesized Audio** — Pyrotechnic cues (**Zipper**, **Crackle**, **Salute**), cinematic cues (**Whoosh & Boom**, **Fireworks Atmo**), match strike, fuse sizzle, key clicks, and *Auld Lang Syne* generated in code via Web Audio (with a mute toggle and no external audio files).
 - **Mobile Responsive & Accessible** — Tuned for narrow phones, tablets, and short landscape viewports with safe-area inset support, swipeable wish chips, iOS zoom-safe input sizing, scrollable overlays, screen-reader announcements, and `prefers-reduced-motion` support.
 
 ## URL Parameters

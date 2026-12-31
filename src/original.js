@@ -166,6 +166,7 @@ function resize() {
   const newWidth = innerWidth !== width;
   width = innerWidth;
   height = innerHeight;
+  if (width < 1 || height < 1) return;
   pixelRatio = Math.min(devicePixelRatio || 1, 2);
 
   for (const ctx of [sky, fx, gl]) {
@@ -581,17 +582,21 @@ function placeLines(ctx, lines) {
 // Writes a line on a hidden page and remembers which pixels have ink.
 // The last digit of a year is a part of its own, so it can change later.
 function getParts(ctx, line) {
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  if (w < 1 || h < 1) return [];
+
   ctx.font = textFont(line.size);
   const isYear = line.color === "fire";
   const texts = isYear ? [line.text.slice(0, -1), line.text.slice(-1)] : [line.text];
-  let x = width / 2 - ctx.measureText(line.text).width / 2;
+  let x = w / 2 - ctx.measureText(line.text).width / 2;
 
   return texts.map((text, i) => {
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, w, h);
     ctx.fillText(text, x, line.top + line.height / 2);
     x += ctx.measureText(text).width;
 
-    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const pixels = ctx.getImageData(0, 0, w, h).data;
     let area = 0;
     for (let p = 3; p < pixels.length; p += 12) if (pixels[p] > 130) area += 3;
     return { line, pixels, area, isLastDigit: isYear && i === 1 };
@@ -634,10 +639,15 @@ function shuffle(list) {
 }
 
 function findTextPoints(name) {
+  const w = Math.floor(width || 0);
+  const h = Math.floor(height || 0);
+  if (w < 1 || h < 1) return [];
+
   const page = document.createElement("canvas");
-  page.width = width;
-  page.height = height;
+  page.width = w;
+  page.height = h;
   const ctx = page.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return [];
   ctx.textBaseline = "middle";
 
   const asFlowers = name === "wish";
@@ -647,8 +657,10 @@ function findTextPoints(name) {
 
   // Small lines get smaller dots that sit closer together, so they stay readable
   const need = parts.reduce((sum, part) => sum + part.area / part.line.size ** 1.6, 0);
+  if (!need) return [];
   const amount = asFlowers ? getFlowerAmount() : getDotAmount();
   const spread = Math.sqrt(need / amount);
+  if (!spread || !Number.isFinite(spread)) return [];
   return shuffle(parts.flatMap((part) => getPartPoints(part, spread * part.line.size ** 0.8, asFlowers)));
 }
 
@@ -657,16 +669,20 @@ let textPoints = {};
 let prepareTimer;
 
 function getTextPoints(name) {
-  textPoints[name] ||= findTextPoints(name);
-  return textPoints[name];
+  if (textPoints[name]?.length) return textPoints[name];
+  const points = findTextPoints(name);
+  if (points.length) textPoints[name] = points;
+  return points;
 }
 
 function prepareTexts() {
   textPoints = {};
   clearTimeout(prepareTimer);
+  if (!width || !height || width < 1 || height < 1) return;
   const names = ["oldYear", "newYear", "wish"];
 
   const prepareNext = () => {
+    if (width < 1 || height < 1) return;
     getTextPoints(names.shift());
     if (names.length) prepareTimer = setTimeout(prepareNext, 60);
   };
@@ -714,6 +730,7 @@ function sendDot(dot, point, wait, isExtra = false) {
 function writeText(name, animate = true) {
   shownText = name;
   const points = getTextPoints(name);
+  if (!points.length) return;
   const isWish = name === "wish";
   dots.forEach((dot, i) => {
     const extra = isWish && i >= points.length;
@@ -728,10 +745,11 @@ function writeText(name, animate = true) {
 function changeLastDigit() {
   shownText = "newYear";
   const points = getTextPoints("newYear").filter((point) => point.isLastDigit);
+  if (!points.length) return { x: width / 2, y: height / 2 };
   const average = (key) => points.reduce((sum, point) => sum + point[key], 0) / points.length;
   const center = { x: average("x"), y: average("y") };
 
-  dots.filter((dot) => dot.target.isLastDigit).forEach((dot, i) => {
+  dots.filter((dot) => dot.target?.isLastDigit).forEach((dot, i) => {
     const angle = Math.atan2(dot.y - center.y, dot.x - center.x) + rand(-0.5, 0.5);
     Object.assign(dot, fly(angle, rand(200, 1300)));
     sendDot(dot, points[i % points.length], rand(0.35, 0.75));
@@ -1099,7 +1117,7 @@ function burnFuse() {
     setState("flying");
     Object.assign(rocket, toScreen(ROCKET_HOME.x, ROCKET_HOME.y));
     root.classList.add("launching");
-    sound.launch(TIME.shudder + TIME.flight);
+    sound.zipper(TIME.shudder + TIME.flight);
   }
 }
 
@@ -1189,7 +1207,8 @@ function addBang(x, y, ringSize, color, power) {
   rings.push({ x, y, size: ringSize, age: 0, life: 0.55 });
   Object.assign(flash, { x, y, color, power: calm ? power * 0.3 : power });
   shake.power = power * 20;
-  sound.boom(power);
+  sound.whooshAndBoom(power);
+  if (power >= 0.6) sound.salute(power);
 }
 
 // The sky show, step by step
@@ -1222,7 +1241,9 @@ function showNewYear() {
 
 function showWish() {
   writeText("wish");
-  sound.boom(0.3);
+  sound.whooshAndBoom(0.32);
+  sound.crackle(0.5, 0.18);
+  sound.fireworksAtmo();
   sound.melody();
   const baseText = getLines("wish").map((line) => line.text).join(" ");
   const skyWish = $("skyWish");
@@ -1256,7 +1277,8 @@ function addSmallFirework(x, y) {
   burstSparks(x, y, color, calm ? 26 : 70, smallSide() * rand(0.45, 0.75));
   burstSparks(x, y, COLORS.cream, 14, 120);
   Object.assign(flash, { x, y, color, power: calm ? 0.1 : 0.3 });
-  sound.boom(0.22);
+  sound.whooshAndBoom(0.22);
+  sound.crackle(0.26, 0.12);
 }
 
 function resetShow() {
@@ -1274,6 +1296,7 @@ function resetShow() {
   $("announce").textContent = "";
   root.classList.remove("started", "missed");
   sound.stopMelody();
+  sound.stopFireworksAtmo();
 }
 
 /* ---------- 13. Animation loop ---------- */
@@ -1413,20 +1436,77 @@ const sound = {
     this.noise({ type: "highpass", from: 4200, to: 6500, volume: 0.13, time, attack: 0.2 });
   },
 
-  launch(time) {
-    this.noise({ type: "lowpass", from: 500, to: 2600, volume: 0.6, time, attack: 0.25 });
-    this.tone({ from: 480, to: 2300, volume: 0.07, time, attack: 0.5 });
+  // Real pyrotechnic Zipper: rising rocket whoosh with tight ascending whistle & spark trail
+  zipper(time) {
+    this.noise({ type: "lowpass", from: 480, to: 2900, volume: 0.62, time, attack: 0.22 });
+    this.tone({ from: 460, to: 2450, volume: 0.08, time, attack: 0.45 });
+    const pops = Math.max(4, Math.floor(time * 9));
+    for (let i = 0; i < pops; i++) {
+      this.noise({
+        type: "highpass",
+        from: rand(2800, 4800),
+        volume: rand(0.03, 0.09),
+        time: 0.045,
+        delay: rand(0.08, Math.max(0.15, time - 0.1))
+      });
+    }
   },
 
-  boom(power) {
-    this.tone({ from: 130, to: 34, volume: 0.9 * power, time: 1.1 });
-    this.noise({ type: "lowpass", from: 1400, to: 110, volume: 0.9 * power, time: 1.5 });
-    // Echo
-    this.noise({ type: "lowpass", from: 500, to: 80, volume: 0.3 * power, time: 1.6, delay: 0.42, attack: 0.06 });
-    // Crackle
-    for (let i = 0; i < 26 * power; i++) {
-      this.noise({ type: "highpass", from: 3000, volume: rand(0.04, 0.16), time: 0.06, delay: rand(0.35, 1.7) });
+  // Real pyrotechnic Crackle: crisp cascading spark clusters after a shell opens
+  crackle(power = 0.6, startDelay = 0.32) {
+    const count = Math.round(28 * power);
+    for (let i = 0; i < count; i++) {
+      this.noise({
+        type: "highpass",
+        from: rand(2600, 5400),
+        volume: rand(0.04, 0.16) * Math.min(1.2, power + 0.35),
+        time: rand(0.035, 0.075),
+        delay: startDelay + rand(0, 1.35)
+      });
     }
+  },
+
+  // Real pyrotechnic Salute: sharp high-impact report crack with brief concussive tail
+  salute(power = 0.8) {
+    this.noise({ type: "bandpass", from: 1900, to: 420, volume: 0.55 * power, time: 0.22, attack: 0.004 });
+    this.tone({ from: 210, to: 52, volume: 0.42 * power, time: 0.26, attack: 0.004 });
+  },
+
+  // Cinematic Whoosh & Boom: sweeping air rush into deep bass boom, echo and crackle
+  whooshAndBoom(power) {
+    this.noise({ type: "bandpass", from: 420, to: 1450, volume: 0.22 * power, time: 0.14, attack: 0.02 });
+    this.tone({ from: 135, to: 32, volume: 0.92 * power, time: 1.15 });
+    this.noise({ type: "lowpass", from: 1500, to: 105, volume: 0.9 * power, time: 1.5 });
+    // Rolling sky echo
+    this.noise({ type: "lowpass", from: 500, to: 80, volume: 0.3 * power, time: 1.65, delay: 0.42, attack: 0.06 });
+    this.crackle(power, 0.35);
+  },
+
+  // Ambient Fireworks Atmo: gentle distant sky rumbles & soft crackles while the greeting shines
+  fireworksAtmo() {
+    if (!this.ctx) return;
+    this.stopFireworksAtmo();
+    this.atmo = this.ctx.createGain();
+    this.atmo.gain.value = 0.45;
+    this.atmo.connect(this.output);
+
+    const pulse = () => {
+      if (!this.atmo || !this.ctx) return;
+      this.noise({ type: "lowpass", from: 420, to: 75, volume: rand(0.08, 0.18), time: rand(1.1, 1.9), attack: 0.08, output: this.atmo });
+      if (Math.random() < 0.7) {
+        this.noise({ type: "highpass", from: rand(3000, 4800), volume: rand(0.02, 0.05), time: 0.06, delay: rand(0.15, 0.65), output: this.atmo });
+      }
+      this.atmoTimer = setTimeout(pulse, rand(1800, 3400));
+    };
+    this.atmoTimer = setTimeout(pulse, 900);
+  },
+
+  stopFireworksAtmo() {
+    clearTimeout(this.atmoTimer);
+    this.atmoTimer = null;
+    if (!this.atmo || !this.ctx) return;
+    this.atmo.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.35);
+    this.atmo = null;
   },
 
   melody() {
