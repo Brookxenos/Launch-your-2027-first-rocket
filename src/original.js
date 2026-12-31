@@ -1323,7 +1323,6 @@ function resetShow() {
   $("share").inert = true;
   $("announce").textContent = "";
   root.classList.remove("started", "missed");
-  sound.stopMelody();
   sound.stopFireworksAtmo();
 }
 
@@ -1562,22 +1561,30 @@ const sound = {
   },
 
   melody() {
-    if (!this.ctx) return;
-    this.stopMelody();
+    if (!this.ctx || this.melodyLooping) return;
+    this.melodyLooping = true;
     this.music = this.ctx.createGain();
     this.music.connect(this.output);
 
-    let delay = 0.5;
-    for (const [note, beats] of SONG) {
-      const from = NOTES[note];
-      this.tone({ from, volume: 0.13, time: 1.6, delay, output: this.music });
-      this.tone({ from: from * 3, volume: 0.025, time: 0.5, delay, output: this.music });   // music box sparkle
-      delay += beats * 0.44;
-    }
+    const playLoop = () => {
+      if (!this.melodyLooping || !this.ctx || !this.music) return;
+      let delay = 0.5;
+      for (const [note, beats] of SONG) {
+        const from = NOTES[note];
+        this.tone({ from, volume: 0.13, time: 1.6, delay, output: this.music });
+        this.tone({ from: from * 3, volume: 0.025, time: 0.5, delay, output: this.music });   // music box sparkle
+        delay += beats * 0.44;
+      }
+      this.melodyTimer = setTimeout(playLoop, Math.max(1000, (delay + 0.6) * 1000));
+    };
+    playLoop();
   },
 
   stopMelody() {
-    if (!this.music) return;
+    this.melodyLooping = false;
+    clearTimeout(this.melodyTimer);
+    this.melodyTimer = null;
+    if (!this.music || !this.ctx) return;
     this.music.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.3);
     this.music = null;
   },
