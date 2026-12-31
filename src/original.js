@@ -21,11 +21,11 @@ const TIME = {
 };
 
 const COLORS = {
-  cream: "#fff1cf",
-  marigold: "#ffb52c",
-  orange: "#ff7a2a",
-  red: "#ff4a33",
-  teal: "#3fd2bd"
+  cream: "#fff1d2",
+  marigold: "#f4ad1e",
+  orange: "#e8556a",
+  red: "#d94228",
+  teal: "#3ca082"
 };
 const COLOR_LIST = Object.values(COLORS);
 
@@ -80,13 +80,20 @@ const keepAlive = (list, dt) => list.filter((p) => (p.age += dt) < p.life);
 
 const linkData = new URLSearchParams(location.search);
 
-function readName(key) {
-  const name = (linkData.get(key) || "").replace(/\s+/g, " ").trim();
-  return [...name].slice(0, 20).join("");
+function readText(key, maxLen) {
+  const value = (linkData.get(key) || "").replace(/\s+/g, " ").trim();
+  return [...value].slice(0, maxLen).join("");
 }
 
-const friend = readName("name");
-const sender = readName("from");
+const friend = readText("name", 20);
+const sender = readText("from", 20);
+const initialWish = readText("wish", 90);
+let activeWish = initialWish;
+
+function updateWishCount() {
+  const len = [...$("wishMsg").value].length;
+  $("wishCount").textContent = `${len}/90`;
+}
 
 function getHeading() {
   if (friend && sender) return `${friend}, ${sender} sent you a rocket`;
@@ -103,6 +110,15 @@ function showNames() {
   $("title").style.setProperty("--letters", longestWord);   // the CSS makes long names smaller
   $("rocketYear").textContent = YEAR;
   $("sender").value = friend;       // whoever got a rocket can send the next one
+
+  const received = $("wishReceived");
+  if (initialWish) {
+    received.textContent = sender ? `“${initialWish}” — ${sender}` : `“${initialWish}”`;
+    received.hidden = false;
+  } else {
+    received.hidden = true;
+  }
+  updateWishCount();
 }
 
 /* ---------- 4. What is happening right now ---------- */
@@ -163,11 +179,14 @@ function resize() {
 
   scene.style.transform = "";
   const matrix = scene.getScreenCTM();
-  view = { scale: matrix.a, x: matrix.e, y: matrix.f };
+  if (matrix) view = { scale: matrix.a, x: matrix.e, y: matrix.f };
 
+  const typingInBoard = !newWidth && document.activeElement?.closest("#share");
   if (newWidth) buildCity();       // a phone keyboard only changes the height
-  prepareTexts();
-  if (shownText) writeText(shownText, false);
+  if (!typingInBoard) {
+    prepareTexts();
+    if (shownText) writeText(shownText, false);
+  }
 }
 
 /* ---------- 6. Sky, clouds and city ---------- */
@@ -217,8 +236,8 @@ function buildCity() {
   city.height = height * 0.42 + EDGE;
   darkWindows = [];
 
-  buildRow("#1d4253", 1, false);      // far away
-  buildRow("#12293a", 0.72, true);    // close
+  buildRow("#1d3b4e", 1, false);      // far away
+  buildRow("#112636", 0.72, true);    // close
 }
 
 function buildRow(color, size, hasWindows) {
@@ -261,7 +280,7 @@ function addWindows(x, top, w) {
 
 function lightWindow(x, y, brightness) {
   cityCtx.globalAlpha = brightness;
-  cityCtx.fillStyle = "#f4c26a";
+  cityCtx.fillStyle = "#ffd97d";
   cityCtx.fillRect(x, y, 5, 8);
   cityCtx.globalAlpha = 1;
 }
@@ -321,9 +340,48 @@ function drawClouds() {
   sky.globalAlpha = 1;
 }
 
+let shootingStars = [];
+let nextShootingStar = 2.4;
+
+function drawShootingStars(dt) {
+  nextShootingStar -= dt;
+  if (!calm && nextShootingStar <= 0 && (state === "idle" || state === "done")) {
+    nextShootingStar = rand(3.5, 7.5);
+    shootingStars.push({
+      x: rand(0.1, 0.75) * width,
+      y: rand(0.05, 0.34) * height,
+      vx: rand(260, 420),
+      vy: rand(90, 170),
+      age: 0,
+      life: rand(0.55, 0.9)
+    });
+  }
+
+  shootingStars = keepAlive(shootingStars, dt);
+  for (const s of shootingStars) {
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    const t = s.age / s.life;
+    const alpha = Math.sin(t * Math.PI) * 0.85;
+    const len = 0.14;
+    const grad = sky.createLinearGradient(s.x, s.y, s.x - s.vx * len, s.y - s.vy * len);
+    grad.addColorStop(0, `rgba(255, 241, 210, ${alpha})`);
+    grad.addColorStop(0.5, `rgba(244, 173, 30, ${alpha * 0.45})`);
+    grad.addColorStop(1, "rgba(244, 173, 30, 0)");
+    sky.strokeStyle = grad;
+    sky.lineWidth = 2;
+    sky.lineCap = "round";
+    sky.beginPath();
+    sky.moveTo(s.x, s.y);
+    sky.lineTo(s.x - s.vx * len, s.y - s.vy * len);
+    sky.stroke();
+  }
+}
+
 function drawSky(time, dt) {
   sky.clearRect(0, 0, width, height);
   drawStars(time);
+  drawShootingStars(dt);
   drawFarFireworks(dt);
 
   const cityTop = height + EDGE - city.height + camera * height * 0.14;
@@ -350,8 +408,8 @@ function makeGlow(...stops) {
   return picture;
 }
 
-const fireGlow = makeGlow([0, "#ffffff"], [0.24, "#ffb52c"], [0.42, "#ffb52c66"], [1, "#ffb52c00"]);
-const smokeGlow = makeGlow([0, "#9fb0b8"], [0.42, "#9fb0b866"], [1, "#9fb0b800"]);
+const fireGlow = makeGlow([0, "#fff8e8"], [0.24, "#f4ad1e"], [0.42, "#d9422866"], [1, "#d9422800"]);
+const smokeGlow = makeGlow([0, "#9ab3c2"], [0.42, "#54728566"], [1, "#1e3a4d00"]);
 const softGlow = {};
 for (const color of COLOR_LIST) softGlow[color] = makeGlow([0, color], [1, `${color}00`]);
 
@@ -395,7 +453,7 @@ function throwPaper(x, y) {
     angle: rand(0, 6),
     spin: rand(-7, 7),
     flip: rand(0, 6),
-    color: pick(["#d63a25", "#d63a25", "#fff1cf", "#1f8a80", "#f7b52c"]),
+    color: pick(["#d94228", "#e8556a", "#fff1d2", "#f4ad1e", "#3ca082", "#8ecae6"]),
     age: 0,
     life: rand(2.6, 4.6)
   }));
@@ -465,6 +523,7 @@ function drawRings(dt) {
 
 const LINE_GAP = 1.12;
 const getDotAmount = () => (width < 700 ? 4200 : 6500);
+const getFlowerAmount = () => (width < 700 ? 780 : 1350);
 const textFont = (size) => `${size}px Shrikhand, "Baloo 2", sans-serif`;
 
 // Each line has a text, a colour and a scale. "fire" colours it from cream to orange.
@@ -539,10 +598,10 @@ function getParts(ctx, line) {
   });
 }
 
-// Fills the ink with rows of dots, like a honeycomb
-function getPartPoints({ line, pixels, isLastDigit }, step) {
+// Fills the ink with rows of dots (or spaced blossoms for the greeting), like a honeycomb
+function getPartPoints({ line, pixels, isLastDigit }, step, asFlowers = false) {
   const points = [];
-  const size = clamp(step * 1.02, 0.9, 10);
+  const size = asFlowers ? clamp(step * 0.78, 3.9, 12.8) : clamp(step * 1.02, 0.9, 10);
   const top = Math.max(0, line.top - line.size * 0.3);
   const bottom = Math.min(height - 1, line.top + line.height * 1.3);
   let oddRow = false;
@@ -581,14 +640,16 @@ function findTextPoints(name) {
   const ctx = page.getContext("2d", { willReadFrequently: true });
   ctx.textBaseline = "middle";
 
+  const asFlowers = name === "wish";
   const lines = getLines(name);
   placeLines(ctx, lines);
   const parts = lines.flatMap((line) => getParts(ctx, line));
 
   // Small lines get smaller dots that sit closer together, so they stay readable
   const need = parts.reduce((sum, part) => sum + part.area / part.line.size ** 1.6, 0);
-  const spread = Math.sqrt(need / getDotAmount());
-  return shuffle(parts.flatMap((part) => getPartPoints(part, spread * part.line.size ** 0.8)));
+  const amount = asFlowers ? getFlowerAmount() : getDotAmount();
+  const spread = Math.sqrt(need / amount);
+  return shuffle(parts.flatMap((part) => getPartPoints(part, spread * part.line.size ** 0.8, asFlowers)));
 }
 
 // Finding the points takes a moment, so it is done before the launch
@@ -641,18 +702,22 @@ function explodeDots(x, y) {
   }
 }
 
-function sendDot(dot, point, wait) {
+function sendDot(dot, point, wait, isExtra = false) {
   dot.target = point;
   dot.color = point.color;
   dot.size = point.size;
   dot.wait = wait;
+  dot.isExtra = isExtra;
+  dot.vis = 1;
 }
 
 function writeText(name, animate = true) {
   shownText = name;
   const points = getTextPoints(name);
+  const isWish = name === "wish";
   dots.forEach((dot, i) => {
-    sendDot(dot, points[i % points.length], animate ? rand(0, 0.45) : 0);
+    const extra = isWish && i >= points.length;
+    sendDot(dot, points[i % points.length], animate ? rand(0, 0.45) : 0, extra);
     if (!animate) return;
     dot.vx += rand(-190, 190);
     dot.vy += rand(-190, 120);
@@ -691,6 +756,7 @@ function moveDots(dt) {
 
   for (const dot of dots) {
     dot.wait -= dt;
+    if (dot.isExtra && dot.wait <= 0) dot.vis = Math.max(0, dot.vis - dt * 2.2);
     if (falling || !dot.target || dot.wait > 0) {
       move(dot, dt, 2.1, falling ? 700 : 70);
       continue;
@@ -718,36 +784,72 @@ function moveDots(dt) {
    graphics card draws them. Every dot sends 6 numbers:
    x, y, size, red, green and blue. */
 
-const NUMBERS_PER_DOT = 6;
+const NUMBERS_PER_DOT = 7;
 const TAIL = 5;             // a flying dot is drawn 5 times, each one fainter
 
-// Runs once per dot: where it is and how big it is
+// Runs once per particle: position, size, color and rotation angle
 const VERTEX_CODE = `
   attribute vec3 dot;
   attribute vec3 color;
+  attribute float angle;
   uniform vec2 screen;
   uniform float pixelRatio;
   varying vec3 dotColor;
+  varying float dotAngle;
 
   void main() {
     gl_Position = vec4(dot.x / screen.x * 2.0 - 1.0, 1.0 - dot.y / screen.y * 2.0, 0.0, 1.0);
     gl_PointSize = dot.z * 2.0 * pixelRatio;
     dotColor = color;
+    dotAngle = angle;
   }`;
 
-// Runs for every pixel of a dot: a bright middle with a soft glow around it
+// Runs for every pixel: fiery round spark during burst/year, crisp 5-petal blossom for Happy New Year
 const PIXEL_CODE = `
   precision mediump float;
   varying vec3 dotColor;
+  varying float dotAngle;
   uniform float fade;
+  uniform float flowerMode;
 
   void main() {
-    float distance = length(gl_PointCoord - 0.5) * 2.0;
-    float core = 1.0 - smoothstep(0.5, 0.62, distance);
-    float glow = 0.32 * (1.0 - smoothstep(0.4, 1.0, distance));
-    float white = 0.35 * (1.0 - smoothstep(0.0, 0.4, distance));
-    float alpha = max(core, glow) * fade;
-    gl_FragColor = vec4(mix(dotColor, vec3(1.0), white) * alpha, alpha);
+    vec2 p = gl_PointCoord - 0.5;
+    float d = length(p) * 2.0;
+
+    if (flowerMode < 0.5) {
+      float core = 1.0 - smoothstep(0.5, 0.62, d);
+      float glow = 0.32 * (1.0 - smoothstep(0.4, 1.0, d));
+      float white = 0.35 * (1.0 - smoothstep(0.0, 0.4, d));
+      float alpha = max(core, glow) * fade;
+      gl_FragColor = vec4(mix(dotColor, vec3(1.0), white) * alpha, alpha);
+      return;
+    }
+
+    float c = cos(dotAngle);
+    float s = sin(dotAngle);
+    vec2 rp = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+    float theta = atan(rp.y, rp.x);
+
+    // Rounded 5-petal flower silhouette with gentle petal crease shading
+    float petalEdge = 0.57 + 0.35 * cos(5.0 * theta);
+    float petals = 1.0 - smoothstep(petalEdge - 0.09, petalEdge + 0.05, d);
+    float crease = 0.8 + 0.2 * smoothstep(0.0, 0.72, abs(sin(2.5 * theta)));
+    float rim = smoothstep(petalEdge - 0.22, petalEdge - 0.03, d) * petals;
+    float halo = 0.24 * (1.0 - smoothstep(0.45, 1.0, d));
+
+    // Contrasting warm golden/ivory flower center stamen
+    float isGold = step(dotColor.b, 0.45);
+    vec3 coreColor = mix(vec3(1.0, 0.78, 0.22), vec3(1.0, 0.96, 0.82), isGold);
+    vec3 petalTint = dotColor * (0.9 + 0.16 * (1.0 - smoothstep(0.0, 0.95, d))) * crease;
+    petalTint = mix(petalTint, min(dotColor * 1.14 + 0.08, vec3(1.0)), rim * 0.42);
+
+    float centerDot = 1.0 - smoothstep(0.16, 0.29, d);
+    float sparkle = 1.0 - smoothstep(0.0, 0.11, d);
+    vec3 rgbOut = mix(petalTint, coreColor, centerDot);
+    rgbOut = mix(rgbOut, vec3(1.0, 0.99, 0.94), sparkle * 0.75);
+
+    float alpha = max(petals, halo) * fade;
+    gl_FragColor = vec4(rgbOut * alpha, alpha);
   }`;
 
 // "#ffb52c" becomes [1, 0.71, 0.17]
@@ -773,45 +875,56 @@ function setupWebGL() {
   addShader(gl.FRAGMENT_SHADER, PIXEL_CODE);
   gl.bindAttribLocation(program, 0, "dot");
   gl.bindAttribLocation(program, 1, "color");
+  gl.bindAttribLocation(program, 2, "angle");
   gl.linkProgram(program);
   gl.useProgram(program);
 
   uniforms = {
     screen: gl.getUniformLocation(program, "screen"),
     pixelRatio: gl.getUniformLocation(program, "pixelRatio"),
-    fade: gl.getUniformLocation(program, "fade")
+    fade: gl.getUniformLocation(program, "fade"),
+    flowerMode: gl.getUniformLocation(program, "flowerMode")
   };
 
   const bytes = NUMBERS_PER_DOT * 4;
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.enableVertexAttribArray(0);
   gl.enableVertexAttribArray(1);
+  gl.enableVertexAttribArray(2);
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, bytes, 0);
   gl.vertexAttribPointer(1, 3, gl.FLOAT, false, bytes, 12);
+  gl.vertexAttribPointer(2, 1, gl.FLOAT, false, bytes, 24);
   gl.enable(gl.BLEND);
 }
 
-function getDotData(time, copies) {
-  const data = new Float32Array(dots.length * copies * NUMBERS_PER_DOT);
+function getDotData(time, copies, flowerMode) {
+  const active = flowerMode ? dots.filter((d) => !d.isExtra || d.vis > 0.02) : dots;
+  const data = new Float32Array(active.length * copies * NUMBERS_PER_DOT);
   const shine = (((time * 0.3) % 1.5) - 0.25) * width;    // a band of light crosses the text
   let i = 0;
 
-  for (const dot of dots) {
+  for (const dot of active) {
     const [red, green, blue] = rgb[dot.color];
-    let size = dot.size * (0.92 + 0.14 * Math.sin(time * 5 + dot.phase));
-    if (shownText) size *= 1 + 0.4 * Math.max(0, 1 - Math.abs(dot.x - shine) / 90);
+    const vis = dot.isExtra ? dot.vis : 1;
+    let size = dot.size * (flowerMode
+      ? 0.94 + 0.08 * Math.sin(time * 2.6 + dot.phase)
+      : 0.92 + 0.14 * Math.sin(time * 5 + dot.phase));
+    if (shownText) size *= 1 + (flowerMode ? 0.22 : 0.4) * Math.max(0, 1 - Math.abs(dot.x - shine) / 90);
+    if (dot.isExtra) size *= vis;
+    const angle = dot.phase + (flowerMode ? time * 0.26 * (dot.phase > 3 ? 1 : -1) : 0);
 
     for (let copy = 0; copy < copies; copy++) {
-      const light = 1 - copy / copies;
+      const light = (1 - copy / copies) * vis;
       data[i++] = dot.x - dot.vx * copy * 0.014;
       data[i++] = dot.y - dot.vy * copy * 0.014;
       data[i++] = size * (1 - copy * 0.14);
       data[i++] = red * light;
       data[i++] = green * light;
       data[i++] = blue * light;
+      data[i++] = angle;
     }
   }
-  return data;
+  return { data, count: active.length * copies };
 }
 
 function drawDots(time) {
@@ -819,14 +932,18 @@ function drawDots(time) {
   gl.clear(gl.COLOR_BUFFER_BIT);
   if (!dots.length) return;
 
-  // Flying dots add their light together, finished text stays crisp
+  const isFlowerText = shownText === "wish";
+  // Flying dots add their light together, finished flower text stays crisp
   const copies = shownText ? 1 : TAIL;
   gl.blendFunc(gl.ONE, shownText ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
   gl.uniform2f(uniforms.screen, width, height);
   gl.uniform1f(uniforms.pixelRatio, pixelRatio);
   gl.uniform1f(uniforms.fade, dotsFade);
-  gl.bufferData(gl.ARRAY_BUFFER, getDotData(time, copies), gl.DYNAMIC_DRAW);
-  gl.drawArrays(gl.POINTS, 0, dots.length * copies);
+  gl.uniform1f(uniforms.flowerMode, isFlowerText ? 1 : 0);
+  const { data, count } = getDotData(time, copies, isFlowerText);
+  if (!count) return;
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.POINTS, 0, count);
 }
 
 /* ---------- 11. The match ---------- */
@@ -1107,7 +1224,17 @@ function showWish() {
   writeText("wish");
   sound.boom(0.3);
   sound.melody();
-  $("announce").textContent = getLines("wish").map((line) => line.text).join(" ");
+  const baseText = getLines("wish").map((line) => line.text).join(" ");
+  const skyWish = $("skyWish");
+  if (activeWish) {
+    skyWish.textContent = `“${activeWish}”`;
+    skyWish.classList.add("show");
+    $("announce").textContent = `${baseText} — ${activeWish}`;
+  } else {
+    skyWish.textContent = "";
+    skyWish.classList.remove("show");
+    $("announce").textContent = baseText;
+  }
 }
 
 function showShareCard() {
@@ -1135,11 +1262,13 @@ function addSmallFirework(x, y) {
 function resetShow() {
   setState("idle");
   shownText = null;
+  activeWish = $("wishMsg").value.replace(/\s+/g, " ").trim() || initialWish;
   Object.assign(match, MATCH_HOME, { burnt: false });
   Object.assign(rocket, { angle: 0, scale: 1 });
   $("rocket").style.display = "";
   $("match").classList.remove("burnt");
   $("fuseLeft").removeAttribute("stroke-dasharray");
+  $("skyWish").classList.remove("show");
   $("share").classList.remove("show");
   $("share").inert = true;
   $("announce").textContent = "";
@@ -1319,6 +1448,40 @@ const sound = {
     if (!this.music) return;
     this.music.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.3);
     this.music = null;
+  },
+
+  // Crisp tactile mechanical keyboard switch thock
+  keyClick(heavy = false) {
+    this.unlock();
+    if (!this.ctx || !this.on) return;
+    this.noise({ type: "bandpass", from: heavy ? 900 : 1900, to: heavy ? 280 : 600, volume: heavy ? 0.42 : 0.25, time: 0.08, attack: 0.004 });
+    this.tone({ from: heavy ? 190 : 280, to: heavy ? 68 : 110, volume: heavy ? 0.32 : 0.16, time: 0.075, attack: 0.003 });
+  },
+
+  // Warm shimmering chord when pressing Enter to launch into 2027
+  enterChime() {
+    this.unlock();
+    if (!this.ctx || !this.on) return;
+    const chord = [523.25, 659.25, 783.99, 1046.5];
+    chord.forEach((freq, i) => {
+      this.tone({ from: freq, volume: 0.11 - i * 0.014, time: 1.4, delay: i * 0.055, attack: 0.025 });
+    });
+  },
+
+  // Subtle gold ping when the passcode 2027 is completed
+  codeReady() {
+    this.unlock();
+    if (!this.ctx || !this.on) return;
+    this.tone({ from: 783.99, volume: 0.075, time: 0.3, attack: 0.01 });
+    this.tone({ from: 1046.5, volume: 0.065, time: 0.42, delay: 0.07, attack: 0.01 });
+  },
+
+  // Low muted mechanical bump when Enter is pressed without the right code
+  keyError() {
+    this.unlock();
+    if (!this.ctx || !this.on) return;
+    this.tone({ from: 155, to: 88, volume: 0.24, time: 0.18, attack: 0.008 });
+    this.tone({ from: 120, to: 72, volume: 0.18, time: 0.2, delay: 0.09, attack: 0.008 });
   }
 };
 
@@ -1364,8 +1527,8 @@ if (fwFlower) {
     const rect = fwFlower.getBoundingClientRect();
     const cx = rect.left + Math.min(rect.width, rect.height) / 2;
     const cy = rect.top + rect.height / 2;
-    burstSparks(cx, cy, COLORS.marigold, calm ? 18 : 42, 160);
-    burstSparks(cx, cy, COLORS.teal, calm ? 12 : 24, 125);
+    burstSparks(cx, cy, COLORS.orange, calm ? 18 : 42, 160);
+    burstSparks(cx, cy, COLORS.marigold, calm ? 12 : 24, 125);
     burstSparks(cx, cy, COLORS.cream, calm ? 10 : 20, 95);
     rings.push({ x: cx, y: cy, size: 68, age: 0, life: 0.45 });
   });
@@ -1377,21 +1540,63 @@ $("soundBtn").addEventListener("click", () => {
   $("soundBtn").setAttribute("aria-pressed", sound.on);
 });
 
-/* ---------- 16. Share card ---------- */
+/* ---------- 16. Wish Board ---------- */
 
 // Phones open their own share menu, computers copy the link
 const canShare = Boolean(navigator.share) && matchMedia("(pointer: coarse)").matches;
 const shareLabel = canShare ? "Share link" : "Copy link";
 $("shareBtn").textContent = shareLabel;
 
+const wishChips = [...document.querySelectorAll(".wish-chip")];
+
+function syncWishChips() {
+  const current = $("wishMsg").value.trim();
+  for (const chip of wishChips) {
+    chip.classList.toggle("active", chip.dataset.wish === current);
+  }
+}
+
+$("wishMsg").addEventListener("input", () => {
+  updateWishCount();
+  syncWishChips();
+  const text = $("wishMsg").value.replace(/\s+/g, " ").trim();
+  activeWish = text || initialWish;
+  const skyWish = $("skyWish");
+  if (shownText === "wish") {
+    if (activeWish) {
+      skyWish.textContent = `“${activeWish}”`;
+      skyWish.classList.add("show");
+    } else {
+      skyWish.classList.remove("show");
+    }
+  }
+});
+
+for (const chip of wishChips) {
+  chip.addEventListener("click", () => {
+    const text = chip.dataset.wish || "";
+    $("wishMsg").value = text;
+    activeWish = text;
+    updateWishCount();
+    syncWishChips();
+    const skyWish = $("skyWish");
+    if (shownText === "wish" && text) {
+      skyWish.textContent = `“${text}”`;
+      skyWish.classList.add("show");
+    }
+  });
+}
+
 function makeLink() {
   const link = new URL(location.href);
   const to = $("friend").value.trim();
   const from = $("sender").value.trim();
+  const wish = $("wishMsg").value.replace(/\s+/g, " ").trim();
   link.search = "";
   link.hash = "";
   if (to) link.searchParams.set("name", to);
   if (from) link.searchParams.set("from", from);
+  if (wish) link.searchParams.set("wish", wish);
   return link.href;
 }
 
@@ -1401,14 +1606,18 @@ async function copyLink(url) {
     $("shareBtn").textContent = "Link copied";
     setTimeout(() => ($("shareBtn").textContent = shareLabel), 2200);
   } catch {
-    prompt("Copy this link", url);      // the browser blocked the clipboard
+    const received = $("wishReceived");
+    received.textContent = `Copy this link: ${url}`;
+    received.hidden = false;
+    $("shareBtn").textContent = "Copy manually";
+    setTimeout(() => ($("shareBtn").textContent = shareLabel), 2600);
   }
 }
 
 $("share").addEventListener("submit", (event) => {
   event.preventDefault();
   const url = makeLink();
-  if (canShare) navigator.share({ title: "A New Year rocket for you", url }).catch(() => {});
+  if (canShare) navigator.share({ title: "A New Year rocket & wish for you", url }).catch(() => {});
   else copyLink(url);
 });
 
@@ -1429,3 +1638,294 @@ Promise.all([
   document.fonts.load("100px Shrikhand", usedLetters),
   document.fonts.load('100px "Baloo 2"', usedLetters)
 ]).finally(prepareTexts);
+
+/* ---------- 18. 2027 Mechanical Keyboard Entry Portal ---------- */
+
+(function initEntryGate() {
+  const gate = $("entryGate");
+  const deck = $("kbDeck");
+  const enterKey = $("enterKey");
+  const gateCanvas = $("gateFx");
+  const gateCode = $("gateCode");
+  const codeClear = $("codeClear");
+  const gateHint = $("gateHint");
+  const slots = Array.from(document.querySelectorAll(".code-slot"));
+  if (!gate || !deck || !enterKey || !gateCanvas) return;
+
+  const PASSCODE = "2027";
+  let enteredCode = "";
+  let errorTimer = 0;
+
+  const gctx = gateCanvas.getContext("2d");
+  let gw = 0, gh = 0, gRaf = 0, gateOpen = true, entered = false;
+  let targetTiltX = 11, targetTiltY = -4, tiltX = 11, tiltY = -4;
+
+  // Floating studio golden, cream & rose bokeh dust motes
+  const motes = Array.from({ length: calm ? 10 : 34 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: rand(0.9, 2.8),
+    vy: rand(-0.012, -0.004),
+    vx: rand(-0.004, 0.004),
+    phase: rand(0, 6.28),
+    color: pick(["#fff1d2", "#f4ad1e", "#ff7a90", "#8ecae6", "#d94228"])
+  }));
+
+  let burst = [];
+  let burstRings = [];
+
+  function sizeGate() {
+    gw = innerWidth;
+    gh = innerHeight;
+    const pr = Math.min(devicePixelRatio || 1, 2);
+    gateCanvas.width = gw * pr;
+    gateCanvas.height = gh * pr;
+    gctx.setTransform(pr, 0, 0, pr, 0, 0);
+  }
+
+  function spawnKeyBurst(el, count = 26) {
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    for (let i = 0; i < count; i++) {
+      const a = randomAngle();
+      const sp = rand(90, count > 40 ? 480 : 210);
+      burst.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - rand(20, 90),
+        size: rand(1.6, 3.8),
+        color: pick(["#fff1d2", "#f4ad1e", "#ff7a90", "#d94228", "#8ecae6"]),
+        age: 0,
+        life: rand(0.45, 0.95)
+      });
+    }
+    burstRings.push({ x: cx, y: cy, size: count > 40 ? Math.max(gw, gh) * 0.55 : 95, age: 0, life: count > 40 ? 0.65 : 0.4 });
+  }
+
+  let gLast = performance.now();
+  function renderGate(now) {
+    if (!gateOpen) return;
+    const dt = clamp((now - gLast) / 1000, 0.001, 0.05);
+    gLast = now;
+
+    // Smooth damped 3D camera tilt following cursor/finger
+    tiltX = mix(tiltX, targetTiltX, 1 - Math.exp(-8 * dt));
+    tiltY = mix(tiltY, targetTiltY, 1 - Math.exp(-8 * dt));
+    deck.style.setProperty("--tilt-x", `${tiltX.toFixed(2)}deg`);
+    deck.style.setProperty("--tilt-y", `${tiltY.toFixed(2)}deg`);
+
+    gctx.clearRect(0, 0, gw, gh);
+
+    // Subtle floating dust motes
+    for (const m of motes) {
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.y < -0.04) { m.y = 1.04; m.x = Math.random(); }
+      if (m.x < -0.04) m.x = 1.04;
+      if (m.x > 1.04) m.x = -0.04;
+      gctx.globalAlpha = 0.22 + 0.3 * Math.abs(Math.sin(now * 0.0012 + m.phase));
+      gctx.fillStyle = m.color;
+      gctx.beginPath();
+      gctx.arc(m.x * gw, m.y * gh, m.r, 0, Math.PI * 2);
+      gctx.fill();
+    }
+    gctx.globalAlpha = 1;
+
+    // Shockwave rings
+    burstRings = keepAlive(burstRings, dt);
+    for (const r of burstRings) {
+      const left = 1 - r.age / r.life;
+      gctx.strokeStyle = "#f4ad1e";
+      gctx.globalAlpha = left * left * 0.72;
+      gctx.lineWidth = 4 * left + 0.5;
+      gctx.beginPath();
+      gctx.arc(r.x, r.y, r.size * (1 - left * left * left), 0, Math.PI * 2);
+      gctx.stroke();
+    }
+
+    // Sparks
+    burst = keepAlive(burst, dt);
+    gctx.globalCompositeOperation = "lighter";
+    for (const p of burst) {
+      move(p, dt, 2.2, 220);
+      gctx.globalAlpha = 1 - (p.age / p.life) ** 2;
+      gctx.fillStyle = p.color;
+      gctx.beginPath();
+      gctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      gctx.fill();
+    }
+    gctx.globalCompositeOperation = "source-over";
+    gctx.globalAlpha = 1;
+
+    gRaf = requestAnimationFrame(renderGate);
+  }
+
+  function pressVisual(el) {
+    el.classList.add("pressed");
+    setTimeout(() => el.classList.remove("pressed"), 180);
+  }
+
+  function renderCode() {
+    const isReady = enteredCode === PASSCODE;
+    slots.forEach((slot, i) => {
+      const ch = enteredCode[i] || "";
+      slot.textContent = ch;
+      slot.classList.toggle("filled", Boolean(ch));
+    });
+    if (codeClear) codeClear.hidden = enteredCode.length === 0;
+    gateCode?.classList.toggle("ready", isReady);
+    enterKey.classList.toggle("ready", isReady);
+    if (gateHint && !gateCode?.classList.contains("error")) {
+      gateHint.classList.toggle("ready", isReady);
+      gateHint.classList.remove("error");
+      gateHint.innerHTML = isReady
+        ? "Code accepted — press <span>Enter ↵</span>"
+        : "Enter <span>2027</span> and press <span>Enter ↵</span>";
+    }
+  }
+
+  function appendDigit(digit, el) {
+    if (entered) return;
+    clearTimeout(errorTimer);
+    gateCode?.classList.remove("error");
+    deck.classList.remove("shake");
+    if (gateHint) gateHint.classList.remove("error");
+
+    if (enteredCode.length >= PASSCODE.length) {
+      enteredCode = "";
+    }
+    enteredCode += digit;
+
+    if (el) {
+      pressVisual(el);
+      spawnKeyBurst(el, 18);
+    }
+    sound.keyClick(false);
+    renderCode();
+
+    if (enteredCode === PASSCODE) {
+      sound.codeReady();
+      spawnKeyBurst(enterKey, calm ? 12 : 28);
+    }
+  }
+
+  function removeLastDigit() {
+    if (entered || !enteredCode.length) return;
+    clearTimeout(errorTimer);
+    gateCode?.classList.remove("error");
+    deck.classList.remove("shake");
+    if (gateHint) gateHint.classList.remove("error");
+    enteredCode = enteredCode.slice(0, -1);
+    sound.keyClick(false);
+    renderCode();
+  }
+
+  function showCodeError() {
+    pressVisual(enterKey);
+    sound.keyError();
+    gateCode?.classList.remove("error", "ready");
+    deck.classList.remove("shake");
+    void deck.offsetWidth; // restart shake animation reliably
+    gateCode?.classList.add("error");
+    deck.classList.add("shake");
+    if (gateHint) {
+      gateHint.classList.remove("ready");
+      gateHint.classList.add("error");
+      gateHint.innerHTML = "Enter <span>2027</span> to continue";
+    }
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => {
+      enteredCode = "";
+      gateCode?.classList.remove("error");
+      deck.classList.remove("shake");
+      if (gateHint) gateHint.classList.remove("error");
+      renderCode();
+    }, 560);
+  }
+
+  function triggerEnter() {
+    if (entered) return;
+    if (enteredCode !== PASSCODE) {
+      showCodeError();
+      return;
+    }
+
+    entered = true;
+    clearTimeout(errorTimer);
+    pressVisual(enterKey);
+    sound.keyClick(true);
+    sound.enterChime();
+    spawnKeyBurst(enterKey, calm ? 20 : 72);
+
+    // Subtle celebration sparks behind on the main sky canvas too
+    const r = enterKey.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    setTimeout(() => {
+      gate.classList.add("entering");
+      burstSparks(cx, cy, COLORS.marigold, calm ? 20 : 54, smallSide() * 0.72);
+      burstSparks(cx, cy, COLORS.teal, calm ? 12 : 30, smallSide() * 0.55);
+      Object.assign(flash, { x: cx, y: cy, color: COLORS.marigold, power: calm ? 0.12 : 0.36 });
+    }, 140);
+
+    setTimeout(() => {
+      gateOpen = false;
+      cancelAnimationFrame(gRaf);
+      removeEventListener("resize", sizeGate);
+      gate.removeEventListener("pointermove", onGatePointerMove);
+      removeEventListener("keydown", onGateKeyDown);
+      gate.classList.add("hidden");
+    }, 960);
+  }
+
+  // Interactive digits (2, 0, 2, 7)
+  document.querySelectorAll(".kb-digit").forEach((btn) => {
+    btn.addEventListener("pointerdown", () => {
+      const raw = btn.getAttribute("data-key") || "";
+      const digit = raw === "2b" ? "2" : raw;
+      if (digit) appendDigit(digit, btn);
+    });
+  });
+
+  codeClear?.addEventListener("click", removeLastDigit);
+  enterKey.addEventListener("click", triggerEnter);
+
+  // Smooth parallax tilt on pointer move
+  function onGatePointerMove(e) {
+    if (!gateOpen || calm) return;
+    const nx = (e.clientX / innerWidth - 0.5) * 2;
+    const ny = (e.clientY / innerHeight - 0.5) * 2;
+    targetTiltY = clamp(nx * 13, -14, 14);
+    targetTiltX = clamp(10 - ny * 10, -2, 22);
+  }
+
+  // Physical keyboard support (must type 2027 and press Enter to continue)
+  let secondTwo = false;
+  function onGateKeyDown(e) {
+    if (entered) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      triggerEnter();
+    } else if (e.key === "Backspace" || e.key === "Delete") {
+      e.preventDefault();
+      removeLastDigit();
+    } else if (/^[0-9]$/.test(e.key)) {
+      let el = null;
+      if (e.key === "2" || e.key === "0" || e.key === "7") {
+        const key = e.key === "2" ? (secondTwo ? "2b" : "2") : e.key;
+        if (e.key === "2") secondTwo = !secondTwo;
+        el = document.querySelector(`.kb-digit[data-key="${key}"]`);
+      }
+      appendDigit(e.key, el);
+    }
+  }
+
+  renderCode();
+  sizeGate();
+  addEventListener("resize", sizeGate);
+  gate.addEventListener("pointermove", onGatePointerMove);
+  addEventListener("keydown", onGateKeyDown);
+  gRaf = requestAnimationFrame(renderGate);
+})();
