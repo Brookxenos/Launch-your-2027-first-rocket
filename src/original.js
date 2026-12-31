@@ -43,7 +43,8 @@ const root = document.documentElement;
 const scene = $("scene");
 const sky = $("sky").getContext("2d");        // stars and city
 const fx = $("fx").getContext("2d");          // sparks, smoke and paper
-const gl = $("text").getContext("webgl");     // glowing text
+const textCanvas = $("text");
+const gl = textCanvas.getContext("webgl") || textCanvas.getContext("experimental-webgl"); // glowing text
 const fusePath = $("fusePath");
 const groundParts = document.querySelectorAll(".ground");
 
@@ -51,7 +52,7 @@ const FUSE_LENGTH = fusePath.getTotalLength();
 const FUSE_TIP = fusePath.getPointAtLength(FUSE_LENGTH);
 
 // True when the visitor asked their device for less motion
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -846,7 +847,7 @@ const PIXEL_CODE = `
     float c = cos(dotAngle);
     float s = sin(dotAngle);
     vec2 rp = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
-    float theta = atan(rp.y, rp.x);
+    float theta = atan(rp.y, rp.x + 1e-5);
 
     // Rounded 5-petal flower silhouette with gentle petal crease shading
     float petalEdge = 0.57 + 0.35 * cos(5.0 * theta);
@@ -875,6 +876,7 @@ const toRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 
 const rgb = Object.fromEntries(COLOR_LIST.map((color) => [color, toRgb(color)]));
 
 let uniforms;
+let glReady = false;
 
 function setupWebGL() {
   if (!gl) {
@@ -883,18 +885,36 @@ function setupWebGL() {
   }
 
   const program = gl.createProgram();
+  if (!program) {
+    root.classList.add("no-webgl");
+    return;
+  }
   const addShader = (type, code) => {
     const shader = gl.createShader(type);
+    if (!shader) return false;
     gl.shaderSource(shader, code);
     gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      console.error("WebGL shader compile failed:", gl.getShaderInfoLog(shader));
+      gl.deleteShader(shader);
+      return false;
+    }
     gl.attachShader(program, shader);
+    return true;
   };
-  addShader(gl.VERTEX_SHADER, VERTEX_CODE);
-  addShader(gl.FRAGMENT_SHADER, PIXEL_CODE);
+  if (!addShader(gl.VERTEX_SHADER, VERTEX_CODE) || !addShader(gl.FRAGMENT_SHADER, PIXEL_CODE)) {
+    root.classList.add("no-webgl");
+    return;
+  }
   gl.bindAttribLocation(program, 0, "dot");
   gl.bindAttribLocation(program, 1, "color");
   gl.bindAttribLocation(program, 2, "angle");
   gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.error("WebGL program link failed:", gl.getProgramInfoLog(program));
+    root.classList.add("no-webgl");
+    return;
+  }
   gl.useProgram(program);
 
   uniforms = {
@@ -913,6 +933,7 @@ function setupWebGL() {
   gl.vertexAttribPointer(1, 3, gl.FLOAT, false, bytes, 12);
   gl.vertexAttribPointer(2, 1, gl.FLOAT, false, bytes, 24);
   gl.enable(gl.BLEND);
+  glReady = true;
 }
 
 let dotBuffer = new Float32Array(0);
@@ -954,7 +975,7 @@ function getDotData(time, copies, flowerMode) {
 }
 
 function drawDots(time) {
-  if (!gl) return;
+  if (!gl || !glReady) return;
   gl.clear(gl.COLOR_BUFFER_BIT);
   if (!dots.length) return;
 
@@ -1384,7 +1405,9 @@ const sound = {
   // Browsers only allow sound after a click or a touch
   unlock() {
     if (!this.ctx) {
-      this.ctx = new AudioContext();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
       this.output = this.ctx.createGain();
       this.output.connect(this.ctx.destination);
       this.setVolume();
@@ -1395,7 +1418,7 @@ const sound = {
       const data = this.noiseData.getChannelData(0);
       for (let i = 0; i < length; i++) data[i] = rand(-1, 1);
     }
-    if (this.ctx.state === "suspended") this.ctx.resume();
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
   },
 
   setVolume() {
@@ -1742,10 +1765,14 @@ requestAnimationFrame(animate);
 
 // The text is written with web fonts, so its points are found again once they are loaded
 const usedLetters = `${YEAR - 1}${YEAR} Happy New Year, from ${friend}${sender}`;
-Promise.all([
-  document.fonts.load("100px Shrikhand", usedLetters),
-  document.fonts.load('100px "Baloo 2"', usedLetters)
-]).finally(prepareTexts);
+if (document.fonts?.load) {
+  Promise.all([
+    document.fonts.load("100px Shrikhand", usedLetters),
+    document.fonts.load('100px "Baloo 2"', usedLetters)
+  ]).catch(() => {}).finally(prepareTexts);
+} else {
+  prepareTexts();
+}
 
 /* ---------- 18. 2027 Mechanical Keyboard Entry Portal ---------- */
 
