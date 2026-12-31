@@ -1,0 +1,6 @@
+{
+  "name": "Starlight 2027 — New Year Rocket Launch",
+  "description": "Strike a match, light the fuse, and launch a personalized 2027 New Year rocket with your friend's name glowing across the midnight sky.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
