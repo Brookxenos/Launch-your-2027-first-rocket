@@ -915,13 +915,20 @@ function setupWebGL() {
   gl.enable(gl.BLEND);
 }
 
+let dotBuffer = new Float32Array(0);
+
 function getDotData(time, copies, flowerMode) {
-  const active = flowerMode ? dots.filter((d) => !d.isExtra || d.vis > 0.02) : dots;
-  const data = new Float32Array(active.length * copies * NUMBERS_PER_DOT);
+  const needed = dots.length * copies * NUMBERS_PER_DOT;
+  if (dotBuffer.length < needed) dotBuffer = new Float32Array(needed);
+
   const shine = (((time * 0.3) % 1.5) - 0.25) * width;    // a band of light crosses the text
   let i = 0;
+  let activeCount = 0;
 
-  for (const dot of active) {
+  for (let d = 0; d < dots.length; d++) {
+    const dot = dots[d];
+    if (flowerMode && dot.isExtra && dot.vis <= 0.02) continue;
+
     const [red, green, blue] = rgb[dot.color];
     const vis = dot.isExtra ? dot.vis : 1;
     let size = dot.size * (flowerMode
@@ -933,16 +940,17 @@ function getDotData(time, copies, flowerMode) {
 
     for (let copy = 0; copy < copies; copy++) {
       const light = (1 - copy / copies) * vis;
-      data[i++] = dot.x - dot.vx * copy * 0.014;
-      data[i++] = dot.y - dot.vy * copy * 0.014;
-      data[i++] = size * (1 - copy * 0.14);
-      data[i++] = red * light;
-      data[i++] = green * light;
-      data[i++] = blue * light;
-      data[i++] = angle;
+      dotBuffer[i++] = dot.x - dot.vx * copy * 0.014;
+      dotBuffer[i++] = dot.y - dot.vy * copy * 0.014;
+      dotBuffer[i++] = size * (1 - copy * 0.14);
+      dotBuffer[i++] = red * light;
+      dotBuffer[i++] = green * light;
+      dotBuffer[i++] = blue * light;
+      dotBuffer[i++] = angle;
     }
+    activeCount++;
   }
-  return { data, count: active.length * copies };
+  return { data: dotBuffer.subarray(0, i), count: activeCount * copies };
 }
 
 function drawDots(time) {
@@ -1204,7 +1212,7 @@ function explode() {
 
 // The ring, light, shake and sound of an explosion
 function addBang(x, y, ringSize, color, power) {
-  rings.push({ x, y, size: ringSize, age: 0, life: 0.55 });
+  if (rings.length < 24) rings.push({ x, y, size: ringSize, age: 0, life: 0.55 });
   Object.assign(flash, { x, y, color, power: calm ? power * 0.3 : power });
   shake.power = power * 20;
   sound.whooshAndBoom(power);
@@ -1326,8 +1334,12 @@ function shakeScreen(dt) {
 function animate(now) {
   const dt = clamp((now - lastTime) / 1000, 0.001, 0.05);   // seconds since the last frame
   const time = now / 1000;
-  const oldCamera = camera;
   lastTime = now;
+  if (!width || !height || width < 1 || height < 1) {
+    requestAnimationFrame(animate);
+    return;
+  }
+  const oldCamera = camera;
   clock += dt;
   fx.clearRect(0, 0, width, height);
 
@@ -1401,7 +1413,10 @@ const sound = {
   },
 
   noise({ type, from, to = from, delay = 0, time, ...options }) {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.on) return;
+    if (this.activeNoise === undefined) this.activeNoise = 0;
+    if (this.activeNoise >= 48) return;
+    this.activeNoise++;
     const start = this.ctx.currentTime + delay;
     const source = this.ctx.createBufferSource();
     source.buffer = this.noiseData;
@@ -1409,10 +1424,17 @@ const sound = {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = type;
-    filter.frequency.setValueAtTime(from, start);
-    filter.frequency.exponentialRampToValueAtTime(to, start + time);
+    filter.frequency.setValueAtTime(Math.max(20, from), start);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(20, to), start + time);
 
-    source.connect(filter).connect(this.makeFade({ start, time, ...options }));
+    const fade = this.makeFade({ start, time, ...options });
+    source.connect(filter).connect(fade);
+    source.onended = () => {
+      this.activeNoise = Math.max(0, this.activeNoise - 1);
+      source.disconnect();
+      filter.disconnect();
+      fade.disconnect();
+    };
     source.start(start, Math.random());
     source.stop(start + time);
   },
@@ -1454,7 +1476,9 @@ const sound = {
 
   // Real pyrotechnic Crackle: crisp cascading spark clusters after a shell opens
   crackle(power = 0.6, startDelay = 0.32) {
-    const count = Math.round(28 * power);
+    if (!this.on) return;
+    const scale = width < 700 || calm ? 16 : 24;
+    const count = Math.round(scale * power);
     for (let i = 0; i < count; i++) {
       this.noise({
         type: "highpass",
@@ -1492,9 +1516,11 @@ const sound = {
 
     const pulse = () => {
       if (!this.atmo || !this.ctx) return;
-      this.noise({ type: "lowpass", from: 420, to: 75, volume: rand(0.08, 0.18), time: rand(1.1, 1.9), attack: 0.08, output: this.atmo });
-      if (Math.random() < 0.7) {
-        this.noise({ type: "highpass", from: rand(3000, 4800), volume: rand(0.02, 0.05), time: 0.06, delay: rand(0.15, 0.65), output: this.atmo });
+      if (this.on) {
+        this.noise({ type: "lowpass", from: 420, to: 75, volume: rand(0.08, 0.18), time: rand(1.1, 1.9), attack: 0.08, output: this.atmo });
+        if (Math.random() < 0.7) {
+          this.noise({ type: "highpass", from: rand(3000, 4800), volume: rand(0.02, 0.05), time: 0.06, delay: rand(0.15, 0.65), output: this.atmo });
+        }
       }
       this.atmoTimer = setTimeout(pulse, rand(1800, 3400));
     };
@@ -1596,7 +1622,7 @@ addEventListener("pointerup", (event) => {
 
 // After the wish, a tap in the sky adds a firework
 addEventListener("pointerdown", (event) => {
-  if (state !== "done" || event.target.closest(".share, .sound, .fw-flower")) return;
+  if (state !== "done" || event.target.closest(".share, .sound, .fw-flower, .entry-gate")) return;
   addSmallFirework(event.clientX, event.clientY);
 });
 
@@ -1610,7 +1636,7 @@ if (fwFlower) {
     burstSparks(cx, cy, COLORS.orange, calm ? 18 : 42, 160);
     burstSparks(cx, cy, COLORS.marigold, calm ? 12 : 24, 125);
     burstSparks(cx, cy, COLORS.cream, calm ? 10 : 20, 95);
-    rings.push({ x: cx, y: cy, size: 68, age: 0, life: 0.45 });
+    if (rings.length < 24) rings.push({ x: cx, y: cy, size: 68, age: 0, life: 0.45 });
   });
 }
 
@@ -1680,17 +1706,19 @@ function makeLink() {
   return link.href;
 }
 
+let shareBtnTimer;
 async function copyLink(url) {
+  clearTimeout(shareBtnTimer);
   try {
     await navigator.clipboard.writeText(url);
     $("shareBtn").textContent = "Link copied";
-    setTimeout(() => ($("shareBtn").textContent = shareLabel), 2200);
+    shareBtnTimer = setTimeout(() => ($("shareBtn").textContent = shareLabel), 2200);
   } catch {
     const received = $("wishReceived");
     received.textContent = `Copy this link: ${url}`;
     received.hidden = false;
     $("shareBtn").textContent = "Copy manually";
-    setTimeout(() => ($("shareBtn").textContent = shareLabel), 2600);
+    shareBtnTimer = setTimeout(() => ($("shareBtn").textContent = shareLabel), 2600);
   }
 }
 
@@ -1842,9 +1870,11 @@ Promise.all([
     gRaf = requestAnimationFrame(renderGate);
   }
 
+  const pressTimers = new WeakMap();
   function pressVisual(el) {
     el.classList.add("pressed");
-    setTimeout(() => el.classList.remove("pressed"), 180);
+    clearTimeout(pressTimers.get(el));
+    pressTimers.set(el, setTimeout(() => el.classList.remove("pressed"), 180));
   }
 
   function renderCode() {
@@ -1956,6 +1986,7 @@ Promise.all([
       removeEventListener("resize", sizeGate);
       gate.removeEventListener("pointermove", onGatePointerMove);
       removeEventListener("keydown", onGateKeyDown);
+      gate.inert = true;
       gate.classList.add("hidden");
     }, 960);
   }
