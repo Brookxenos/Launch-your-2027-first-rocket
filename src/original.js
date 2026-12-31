@@ -1323,7 +1323,9 @@ function resetShow() {
   $("share").inert = true;
   $("announce").textContent = "";
   root.classList.remove("started", "missed");
+  sound.stopMelody();
   sound.stopFireworksAtmo();
+  sound.fireworksMuted = false;
 }
 
 /* ---------- 13. Animation loop ---------- */
