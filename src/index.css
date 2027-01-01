@@ -484,6 +484,7 @@ body {
 :root.board-open .sky-wish.show {
   top: auto;
   bottom: calc(var(--board-h, 330px) + 18px);
+  z-index: 26;
   max-height: max(56px, calc(100dvh - var(--board-h, 330px) - env(safe-area-inset-top) - 28px));
 }
 
@@ -592,6 +593,37 @@ body {
       0 10px 28px rgba(3, 10, 18, 0.58),
       0 0 30px rgba(244, 173, 30, 0.58);
   }
+}
+
+/* ---------- Full-screen Flower Backdrop (when Wish Board pops up) ---------- */
+
+.flower-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
+  background:
+    radial-gradient(ellipse 85% 65% at 50% 42%, rgba(74, 24, 46, 0.56) 0%, rgba(16, 28, 44, 0.82) 60%, rgba(7, 15, 26, 0.92) 100%);
+  transition:
+    opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+    backdrop-filter 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+    -webkit-backdrop-filter 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0.55s;
+}
+
+:root.board-open .flower-backdrop {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 /* ---------- Wish Board (midnight slate-teal glass & warm gold accents) ---------- */
@@ -1780,6 +1812,7 @@ body {
   }
 
   .share,
+  .flower-backdrop,
   .wish-actions,
   .sky-wish,
   .intro,

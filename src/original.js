@@ -191,6 +191,7 @@ function resize() {
     if (root.classList.contains("board-open")) {
       root.style.setProperty("--board-h", `${$("share").offsetHeight}px`);
     }
+    flowerGarden.resize(newWidth);
   }
   syncVisualViewport();
 }
@@ -1316,6 +1317,7 @@ function openShareCard() {
   actions.classList.remove("show");
   actions.inert = true;
   syncVisualViewport();
+  flowerGarden.start();
   const card = $("share");
   card.inert = false;
   root.style.setProperty("--board-h", `${card.offsetHeight}px`);
@@ -1332,6 +1334,7 @@ function closeShareCard() {
   card.classList.remove("show");
   card.inert = true;
   root.classList.remove("board-open");
+  flowerGarden.stop();
   $("writeWishBtn").setAttribute("aria-expanded", "false");
   if (state === "done") {
     const actions = $("wishActions");
@@ -1372,6 +1375,7 @@ function resetShow() {
   $("writeWishBtn").setAttribute("aria-expanded", "false");
   $("share").classList.remove("show");
   $("share").inert = true;
+  flowerGarden.stop();
   $("announce").textContent = "";
   root.classList.remove("started", "missed", "board-open");
   sound.stopMelody();
@@ -1720,7 +1724,7 @@ addEventListener("pointerup", (event) => {
 
 // After the wish, a tap in the sky adds a firework
 addEventListener("pointerdown", (event) => {
-  if (state !== "done" || event.target.closest(".share, .wish-actions, .sound, .fw-flower, .entry-gate")) return;
+  if (state !== "done" || event.target.closest(".share, .flower-backdrop, .wish-actions, .sound, .fw-flower, .entry-gate")) return;
   addSmallFirework(event.clientX, event.clientY);
 });
 
@@ -1830,6 +1834,342 @@ $("share").addEventListener("submit", (event) => {
   const url = makeLink();
   if (canShare) navigator.share({ title: "A New Year rocket & wish for you", url }).catch(() => {});
   else copyLink(url);
+});
+
+/* ---------- 16b. Full-screen Blooming Flower Backdrop ---------- */
+
+const flowerGarden = (() => {
+  const canvas = $("flowerBackdrop");
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) {
+    return { start() {}, stop() {}, resize() {} };
+  }
+
+  const PALETTES = [
+    // Velvet crimson-blush rose
+    { outer: "#a81838", mid: "#e83c5e", inner: "#ff9ab0", core: "#ffe8a3", rim: "rgba(255,214,224,0.45)", petals: 6 },
+    // Warm marigold blossom
+    { outer: "#c86d0a", mid: "#f4ad1e", inner: "#ffe08a", core: "#fff7dc", rim: "rgba(255,244,200,0.48)", petals: 7 },
+    // Soft blush camellia
+    { outer: "#c94662", mid: "#f4889e", inner: "#ffd6df", core: "#ffd36e", rim: "rgba(255,240,244,0.52)", petals: 5 },
+    // Warm cream lotus
+    { outer: "#b88d56", mid: "#f0d4a4", inner: "#fff4de", core: "#f4ad1e", rim: "rgba(255,250,235,0.55)", petals: 8 },
+    // Deep plum-rose peony
+    { outer: "#7c1c46", mid: "#c83b6e", inner: "#ff88ab", core: "#ffd97d", rim: "rgba(255,204,222,0.42)", petals: 6 }
+  ];
+
+  let w = 0, h = 0, dpr = 1;
+  let blooms = [];
+  let petals = [];
+  let motes = [];
+  let rafId = 0;
+  let running = false;
+  let openTime = 0;
+  let fadeTimer = 0;
+  let lastFrame = 0;
+
+  function seedLayout() {
+    w = Math.max(1, window.innerWidth);
+    h = Math.max(1, window.innerHeight);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Build a dense, organic full-viewport tapestry of flowers (heavier around borders & scattered everywhere)
+    const minSide = Math.min(w, h);
+    const cols = w < 520 ? 4 : w < 900 ? 6 : 8;
+    const rows = h < 520 ? 3 : h < 820 ? 5 : 6;
+    const cellW = w / cols;
+    const cellH = h / rows;
+
+    blooms = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        // Jittered grid so the entire background feels lush and evenly covered
+        const cx = (c + rand(0.16, 0.84)) * cellW;
+        const cy = (r + rand(0.16, 0.84)) * cellH;
+        const edgeBoost = (c === 0 || c === cols - 1 || r === 0 || r === rows - 1) ? 1.18 : 0.9;
+        const baseR = clamp(minSide * rand(0.068, 0.125) * edgeBoost, 24, 92);
+        blooms.push({
+          x: cx,
+          y: cy,
+          r: baseR,
+          pal: PALETTES[Math.floor(Math.random() * PALETTES.length)],
+          rot: rand(0, Math.PI * 2),
+          swayAmp: rand(0.04, 0.11),
+          swaySpeed: rand(0.45, 0.95),
+          phase: rand(0, Math.PI * 2),
+          delay: rand(0, 0.42),
+          leaves: Math.random() > 0.28 ? (Math.random() > 0.5 ? 2 : 3) : 1,
+          leafAngle: rand(0, Math.PI * 2),
+          alpha: rand(0.46, 0.82)
+        });
+      }
+    }
+
+    // Extra corner hero blossoms for a rich botanical frame
+    const corners = [
+      { x: w * 0.04, y: h * 0.08 }, { x: w * 0.96, y: h * 0.1 },
+      { x: w * 0.05, y: h * 0.9 }, { x: w * 0.95, y: h * 0.88 },
+      { x: w * 0.5, y: h * 0.04 }, { x: w * 0.24, y: h * 0.94 }, { x: w * 0.76, y: h * 0.94 }
+    ];
+    for (const pt of corners) {
+      blooms.push({
+        x: pt.x + rand(-18, 18),
+        y: pt.y + rand(-18, 18),
+        r: clamp(minSide * rand(0.11, 0.17), 44, 122),
+        pal: PALETTES[Math.floor(Math.random() * PALETTES.length)],
+        rot: rand(0, Math.PI * 2),
+        swayAmp: rand(0.03, 0.08),
+        swaySpeed: rand(0.38, 0.72),
+        phase: rand(0, Math.PI * 2),
+        delay: rand(0, 0.25),
+        leaves: 3,
+        leafAngle: rand(0, Math.PI * 2),
+        alpha: rand(0.65, 0.9)
+      });
+    }
+
+    // Sort smaller background blossoms first, lush foreground blooms on top
+    blooms.sort((a, b) => a.r - b.r);
+
+    // Floating falling flower petals
+    const petalCount = w < 520 ? 22 : 38;
+    petals = Array.from({ length: petalCount }, () => ({
+      x: rand(0, w),
+      y: rand(0, h),
+      len: rand(7, 15),
+      wid: rand(4, 8.5),
+      vy: rand(16, 36),
+      vx: rand(-10, 12),
+      rot: rand(0, Math.PI * 2),
+      vr: rand(-1.2, 1.2),
+      sway: rand(0, Math.PI * 2),
+      color: pick(["#ff9ab0", "#ffd6df", "#ffd97d", "#f4889e", "#fff1d2", "#f4ad1e"]),
+      alpha: rand(0.35, 0.78)
+    }));
+
+    // Soft golden pollen bokeh motes
+    const moteCount = w < 520 ? 24 : 44;
+    motes = Array.from({ length: moteCount }, () => ({
+      x: rand(0, w),
+      y: rand(0, h),
+      r: rand(1.4, 3.6),
+      vy: rand(-8, -22),
+      phase: rand(0, Math.PI * 2),
+      color: pick(["#fff4d6", "#ffd97d", "#ffb8c8"])
+    }));
+  }
+
+  function drawLeaf(r, angle) {
+    ctx.save();
+    ctx.rotate(angle);
+    const g = ctx.createLinearGradient(0, 0, r * 1.15, 0);
+    g.addColorStop(0, "rgba(23, 77, 58, 0.85)");
+    g.addColorStop(0.6, "rgba(43, 133, 101, 0.78)");
+    g.addColorStop(1, "rgba(92, 201, 157, 0.55)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(r * 0.42, -r * 0.4, r * 0.92, -r * 0.28, r * 1.28, 0);
+    ctx.bezierCurveTo(r * 0.92, r * 0.28, r * 0.42, r * 0.4, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBloom(b, t, scaleEase) {
+    if (scaleEase <= 0.005) return;
+    const sway = Math.sin(t * b.swaySpeed + b.phase) * b.swayAmp;
+    const breathe = 1 + Math.sin(t * b.swaySpeed * 0.8 + b.phase) * 0.035;
+    const s = scaleEase * breathe;
+
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.scale(s, s);
+    ctx.globalAlpha = b.alpha * Math.min(1, scaleEase * 1.2);
+
+    // Emerald leaves behind bloom
+    for (let i = 0; i < b.leaves; i++) {
+      drawLeaf(b.r * 0.98, b.leafAngle + (i * Math.PI * 2) / b.leaves + sway * 0.6);
+    }
+
+    ctx.rotate(b.rot + sway);
+
+    // Soft outer glow halo behind the blossom
+    const halo = ctx.createRadialGradient(0, 0, b.r * 0.1, 0, 0, b.r * 1.12);
+    halo.addColorStop(0, b.pal.inner + "30");
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r * 1.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer lush petals
+    const n = b.pal.petals;
+    const outerGrad = ctx.createRadialGradient(0, -b.r * 0.12, b.r * 0.08, 0, 0, b.r);
+    outerGrad.addColorStop(0, b.pal.mid);
+    outerGrad.addColorStop(1, b.pal.outer);
+    ctx.fillStyle = outerGrad;
+    for (let i = 0; i < n; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI * 2) / n);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-b.r * 0.44, -b.r * 0.34, -b.r * 0.48, -b.r * 0.92, 0, -b.r);
+      ctx.bezierCurveTo(b.r * 0.48, -b.r * 0.92, b.r * 0.44, -b.r * 0.34, 0, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Middle cupped petals offset halfway
+    const midR = b.r * 0.68;
+    const midGrad = ctx.createRadialGradient(0, -midR * 0.1, midR * 0.05, 0, 0, midR);
+    midGrad.addColorStop(0, b.pal.inner);
+    midGrad.addColorStop(1, b.pal.mid);
+    ctx.fillStyle = midGrad;
+    ctx.strokeStyle = b.pal.rim;
+    ctx.lineWidth = 0.7;
+    for (let i = 0; i < n; i++) {
+      ctx.save();
+      ctx.rotate(((i + 0.5) * Math.PI * 2) / n);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-midR * 0.42, -midR * 0.32, -midR * 0.44, -midR * 0.88, 0, -midR);
+      ctx.bezierCurveTo(midR * 0.44, -midR * 0.88, midR * 0.42, -midR * 0.32, 0, 0);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Glowing flower core & stamen dots
+    const coreR = b.r * 0.22;
+    const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, coreR);
+    coreGrad.addColorStop(0, "#fffdf5");
+    coreGrad.addColorStop(0.55, b.pal.core);
+    coreGrad.addColorStop(1, b.pal.mid + "00");
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255, 248, 220, 0.9)";
+    const dots = 6;
+    for (let i = 0; i < dots; i++) {
+      const a = (i * Math.PI * 2) / dots;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * coreR * 0.52, Math.sin(a) * coreR * 0.52, Math.max(1.2, b.r * 0.025), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function easeOutBack(x) {
+    const c1 = 1.35;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+
+  function drawFrame(now) {
+    if (!lastFrame) lastFrame = now;
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    const t = (now - openTime) / 1000;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Draw all blooming flowers across the full screen
+    for (const b of blooms) {
+      const p = calm ? 1 : clamp((t - b.delay) / 0.72, 0, 1);
+      const ease = p >= 1 ? 1 : Math.max(0, easeOutBack(p));
+      drawBloom(b, t, ease);
+    }
+
+    // Soft drifting petals
+    for (const pt of petals) {
+      if (!calm) {
+        pt.y += pt.vy * dt;
+        pt.x += (pt.vx + Math.sin(t * 1.4 + pt.sway) * 14) * dt;
+        pt.rot += pt.vr * dt;
+        if (pt.y > h + 20) {
+          pt.y = -18;
+          pt.x = rand(0, w);
+        }
+        if (pt.x < -20) pt.x = w + 18;
+        if (pt.x > w + 20) pt.x = -18;
+      }
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.rot);
+      ctx.globalAlpha = pt.alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, pt.len * 0.5, pt.wid * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Warm floating pollen motes
+    for (const m of motes) {
+      if (!calm) {
+        m.y += m.vy * dt;
+        if (m.y < -10) {
+          m.y = h + 10;
+          m.x = rand(0, w);
+        }
+      }
+      const twinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2.1 + m.phase));
+      ctx.save();
+      ctx.globalAlpha = twinkle * 0.68;
+      ctx.fillStyle = m.color;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (running && !calm) {
+      rafId = requestAnimationFrame(drawFrame);
+    } else {
+      rafId = 0;
+    }
+  }
+
+  return {
+    start() {
+      clearTimeout(fadeTimer);
+      if (!blooms.length || Math.abs(w - window.innerWidth) > 2) seedLayout();
+      running = true;
+      openTime = performance.now();
+      lastFrame = openTime;
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(drawFrame);
+    },
+    stop() {
+      clearTimeout(fadeTimer);
+      running = false;
+      // Keep the flowers visible briefly while the backdrop fades out cleanly
+      fadeTimer = setTimeout(() => {
+        if (!running) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+          ctx.clearRect(0, 0, w, h);
+        }
+      }, 600);
+    },
+    resize(force = false) {
+      if (!blooms.length) return;
+      if (force || Math.abs(w - window.innerWidth) > 2) {
+        seedLayout();
+        if (running && calm) drawFrame(performance.now());
+      }
+    }
+  };
+})();
+
+$("flowerBackdrop")?.addEventListener("click", () => {
+  if (root.classList.contains("board-open")) closeShareCard();
 });
 
 $("writeWishBtn").addEventListener("click", openShareCard);
