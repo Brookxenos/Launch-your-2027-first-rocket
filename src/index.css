@@ -11,6 +11,7 @@
 
   --display: "Shrikhand", "Baloo 2", serif;
   --body: "Baloo 2", system-ui, sans-serif;
+  --actions-clearance: max(86px, calc(env(safe-area-inset-bottom) + 82px));
 }
 
 * {
@@ -24,12 +25,26 @@ body {
   height: 100%;
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: var(--night);
   color: var(--cream);
   font-family: var(--body);
   touch-action: pinch-zoom;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* ---------- Scene ---------- */
@@ -401,16 +416,27 @@ body {
 .sky-wish {
   position: fixed;
   left: 50%;
-  top: clamp(50%, 54%, 58%);
+  top: var(--greeting-bottom, 50vh);
+  bottom: var(--actions-clearance);
   z-index: 20;
-  width: min(560px, calc(100% - 36px));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  width: min(820px, calc(100% - 28px));
   margin: 0;
-  padding: 8px 18px;
+  padding: 6px 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   transform: translate(-50%, 10px);
   color: var(--cream);
-  font: 600 clamp(1rem, 2.5vw, 1.32rem)/1.4 var(--body);
+  font: 600 clamp(0.96rem, 2.35vw, 1.32rem)/1.4 var(--body);
   text-align: center;
   text-wrap: balance;
+  word-break: break-word;
   text-shadow:
     0 2px 14px rgba(4, 12, 20, 0.92),
     0 0 22px rgba(244, 173, 30, 0.34);
@@ -424,11 +450,18 @@ body {
     visibility 0.65s;
 }
 
+.sky-wish::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .sky-wish::before,
 .sky-wish::after {
   content: "";
   display: block;
-  width: min(120px, 40%);
+  flex-shrink: 0;
+  width: min(140px, 42%);
   height: 1px;
   margin: 0 auto;
   background: linear-gradient(90deg, transparent, rgba(244, 173, 30, 0.72), transparent);
@@ -450,13 +483,114 @@ body {
 
 :root.board-open .sky-wish.show {
   top: auto;
-  bottom: calc(var(--board-h, 330px) + 26px);
+  bottom: calc(var(--board-h, 330px) + 18px);
+  max-height: max(56px, calc(100dvh - var(--board-h, 330px) - env(safe-area-inset-top) - 28px));
 }
 
 @media (max-height: 600px) {
   :root.board-open .sky-wish.show {
     opacity: 0;
     visibility: hidden;
+  }
+}
+
+/* ---------- Floating Wish Action Trigger ---------- */
+
+.wish-actions {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, calc(env(safe-area-inset-bottom) + 18px));
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  transform: translate(-50%, 28px) scale(0.95);
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform, opacity;
+  transition:
+    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0.55s;
+}
+
+.wish-actions.show {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+  visibility: visible;
+}
+
+.write-wish-btn,
+.launch-again-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font: 700 0.95rem var(--body);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.write-wish-btn {
+  border: 1.5px solid rgba(255, 226, 140, 0.78);
+  background: linear-gradient(180deg, #ffd46e 0%, var(--marigold) 100%);
+  color: #161006;
+  box-shadow:
+    0 10px 28px rgba(3, 10, 18, 0.58),
+    0 0 22px rgba(244, 173, 30, 0.36);
+  animation: wishPulse 2.8s ease-in-out infinite;
+}
+
+.write-wish-btn:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(180deg, #ffdd8a 0%, #f7ba36 100%);
+  box-shadow:
+    0 14px 32px rgba(3, 10, 18, 0.62),
+    0 0 30px rgba(244, 173, 30, 0.55);
+}
+
+.write-wish-btn:active,
+.launch-again-btn:active {
+  transform: scale(0.96);
+}
+
+.launch-again-btn {
+  border: 1.5px solid rgba(255, 241, 210, 0.32);
+  background: rgba(16, 38, 56, 0.8);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--cream);
+  box-shadow: 0 10px 26px rgba(3, 10, 18, 0.52);
+}
+
+.launch-again-btn:hover {
+  transform: translateY(-2px);
+  background: rgba(28, 58, 82, 0.88);
+  border-color: rgba(255, 217, 125, 0.6);
+}
+
+@keyframes wishPulse {
+  0%, 100% {
+    box-shadow:
+      0 10px 28px rgba(3, 10, 18, 0.58),
+      0 0 18px rgba(244, 173, 30, 0.3);
+  }
+  50% {
+    box-shadow:
+      0 10px 28px rgba(3, 10, 18, 0.58),
+      0 0 30px rgba(244, 173, 30, 0.58);
   }
 }
 
@@ -471,10 +605,13 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 12px 10px;
   width: min(560px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   padding: 18px 18px 14px;
   border-radius: 14px;
   border: 1.5px solid rgba(244, 173, 30, 0.42);
@@ -500,6 +637,47 @@ body {
   transform: translate(-50%, 0) scale(1);
   opacity: 1;
   visibility: visible;
+}
+
+.share-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 241, 210, 0.14);
+}
+
+.share-title {
+  font: 700 0.98rem var(--body);
+  letter-spacing: 0.01em;
+  color: #ffd97d;
+}
+
+.share .share-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1.5px solid rgba(255, 241, 210, 0.24);
+  border-radius: 50%;
+  background: rgba(30, 63, 84, 0.5);
+  color: var(--cream);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.share .share-close:hover {
+  background: rgba(244, 173, 30, 0.2);
+  border-color: rgba(244, 173, 30, 0.65);
+  color: #fff8e8;
+}
+
+.share .share-close:active {
+  transform: scale(0.92);
 }
 
 .share label {
@@ -598,11 +776,16 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
   margin-top: 8px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .wish-presets::-webkit-scrollbar {
   display: none;
+  width: 0;
+  height: 0;
 }
 
 .share .wish-chip {
@@ -700,6 +883,7 @@ body {
 }
 
 .share :focus-visible,
+.wish-actions :focus-visible,
 .sound:focus-visible,
 .fw-flower:focus-visible {
   outline: 2px solid var(--marigold);
@@ -784,6 +968,10 @@ body {
 /* ---------- Mobile & Responsive ---------- */
 
 @media (max-width: 520px) {
+  :root {
+    --actions-clearance: max(78px, calc(env(safe-area-inset-bottom) + 74px));
+  }
+
   .fw-flower {
     padding: 3px;
     gap: 0;
@@ -808,10 +996,23 @@ body {
     height: min(68dvh, 134vw);
   }
 
+  .wish-actions {
+    bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px));
+    gap: 8px;
+  }
+
+  .write-wish-btn,
+  .launch-again-btn {
+    height: 44px;
+    padding: 0 16px;
+    font-size: 0.9rem;
+  }
+
   .share {
     padding: 13px 13px 11px;
     gap: 9px 8px;
-    max-height: calc(100dvh - 20px);
+    width: calc(100% - 20px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);
   }
 
   .share input,
@@ -839,16 +1040,33 @@ body {
   }
 
   .sky-wish {
-    top: 44%;
-    font-size: clamp(0.9rem, 3.6vw, 1.08rem);
-    width: calc(100% - 28px);
-    padding: 6px 12px;
+    font-size: clamp(0.95rem, 3.8vw, 1.14rem);
+    width: calc(100% - 20px);
+    padding: 4px 10px;
   }
 }
 
 @media (max-width: 380px) {
+  :root {
+    --actions-clearance: max(74px, calc(env(safe-area-inset-bottom) + 70px));
+  }
+
   .share {
     grid-template-columns: 1fr;
+    padding: 12px 12px 10px;
+    gap: 8px;
+  }
+
+  .wish-actions {
+    gap: 6px;
+  }
+
+  .write-wish-btn,
+  .launch-again-btn {
+    height: 42px;
+    padding: 0 13px;
+    font-size: 0.85rem;
+    gap: 6px;
   }
 
   .intro {
@@ -858,8 +1076,14 @@ body {
 
 /* Phone held sideways */
 @media (max-height: 480px) {
+  :root {
+    --actions-clearance: max(64px, calc(env(safe-area-inset-bottom) + 60px));
+  }
+
   .intro {
     top: max(18px, env(safe-area-inset-top));
+    padding-left: max(68px, env(safe-area-inset-left));
+    padding-right: max(68px, env(safe-area-inset-right));
   }
 
   .intro h1 {
@@ -871,13 +1095,34 @@ body {
     font-size: 0.95rem;
   }
 
+  .wish-actions {
+    bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px));
+    gap: 8px;
+  }
+
+  .write-wish-btn,
+  .launch-again-btn {
+    height: 40px;
+    padding: 0 15px;
+    font-size: 0.88rem;
+  }
+
   .share {
     grid-template-columns: 1fr 1fr auto auto;
     align-items: end;
     width: min(760px, calc(100% - 28px));
-    max-height: calc(100dvh - 16px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
     padding: 10px 14px 10px;
     gap: 7px 8px;
+  }
+
+  .share-head {
+    padding-bottom: 4px;
+  }
+
+  .share .share-close {
+    width: 32px;
+    height: 32px;
   }
 
   .wish-received,
@@ -896,11 +1141,22 @@ body {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
   }
 
   .sky-wish {
-    top: 40%;
-    font-size: 0.95rem;
+    width: min(760px, calc(100% - 24px));
+    font-size: 0.94rem;
+    padding: 2px 10px;
+  }
+
+  .sky-wish::before {
+    margin-bottom: 4px;
+  }
+
+  .sky-wish::after {
+    margin-top: 4px;
   }
 
   .tg-link {
@@ -1454,6 +1710,13 @@ body {
   }
 }
 
+@media (max-height: 420px) {
+  .gate-stage {
+    gap: 10px;
+    transform: scale(0.68);
+  }
+}
+
 /* Reduced motion accessibility */
 @media (prefers-reduced-motion: reduce) {
   .aurora,
@@ -1476,11 +1739,13 @@ body {
   .kb-cursor,
   .gate-copy,
   .gate-code.error,
-  .kb-deck.shake {
+  .kb-deck.shake,
+  .write-wish-btn {
     animation: none;
   }
 
   .share,
+  .wish-actions,
   .sky-wish,
   .intro,
   .hint,

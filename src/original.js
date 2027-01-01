@@ -188,6 +188,9 @@ function resize() {
   if (!typingInBoard) {
     prepareTexts();
     if (shownText) writeText(shownText, false);
+    if (root.classList.contains("board-open")) {
+      root.style.setProperty("--board-h", `${$("share").offsetHeight}px`);
+    }
   }
 }
 
@@ -553,9 +556,11 @@ function splitName(wide) {
 }
 
 // Finds the biggest size that fits, then puts the lines under each other
-function placeLines(ctx, lines) {
+function placeLines(ctx, lines, isWish = false) {
   const totalScale = lines.reduce((sum, line) => sum + line.scale, 0);
-  const biggest = Math.min((height * 0.5) / totalScale, height * 0.42);
+  const biggest = isWish
+    ? Math.min((height * 0.4) / totalScale, height * 0.34)
+    : Math.min((height * 0.5) / totalScale, height * 0.42);
   const maxWidth = Math.min(width * 0.88, 1300);
 
   ctx.font = textFont(100);
@@ -571,12 +576,15 @@ function placeLines(ctx, lines) {
   }
 
   const totalHeight = lines.reduce((sum, line) => sum + line.size * LINE_GAP, 0);
-  const middle = height * (height < 480 ? 0.35 : 0.4);
-  let top = middle - totalHeight / 2;
+  const middle = height * (isWish ? (height < 480 ? 0.3 : 0.33) : (height < 480 ? 0.35 : 0.4));
+  let top = Math.max(isWish ? 52 : 24, middle - totalHeight / 2);
   for (const line of lines) {
     line.top = top;
     line.height = line.size * LINE_GAP;
     top += line.height;
+  }
+  if (isWish) {
+    root.style.setProperty("--greeting-bottom", `${Math.ceil(top + 10)}px`);
   }
 }
 
@@ -653,7 +661,7 @@ function findTextPoints(name) {
 
   const asFlowers = name === "wish";
   const lines = getLines(name);
-  placeLines(ctx, lines);
+  placeLines(ctx, lines, asFlowers);
   const parts = lines.flatMap((line) => getParts(ctx, line));
 
   // Small lines get smaller dots that sit closer together, so they stay readable
@@ -1245,7 +1253,7 @@ const skyShow = [
   { wait: TIME.explosion, run: () => writeText("oldYear") },
   { wait: TIME.oldYear, run: showNewYear },
   { wait: TIME.newYear, run: showWish },
-  { wait: TIME.wish, run: showShareCard }
+  { wait: TIME.wish, run: showWishActions }
 ];
 
 function playSkyShow() {
@@ -1286,13 +1294,40 @@ function showWish() {
   }
 }
 
-function showShareCard() {
+function showWishActions() {
   setState("done");
+  const actions = $("wishActions");
+  actions.inert = false;
+  actions.classList.add("show");
+  $("writeWishBtn").setAttribute("aria-expanded", "false");
+}
+
+function openShareCard() {
+  const actions = $("wishActions");
+  actions.classList.remove("show");
+  actions.inert = true;
   const card = $("share");
   card.inert = false;
   root.style.setProperty("--board-h", `${card.offsetHeight}px`);
   root.classList.add("board-open");
   card.classList.add("show");
+  $("writeWishBtn").setAttribute("aria-expanded", "true");
+  if (!matchMedia("(pointer: coarse)").matches) {
+    requestAnimationFrame(() => $("friend").focus({ preventScroll: true }));
+  }
+}
+
+function closeShareCard() {
+  const card = $("share");
+  card.classList.remove("show");
+  card.inert = true;
+  root.classList.remove("board-open");
+  $("writeWishBtn").setAttribute("aria-expanded", "false");
+  if (state === "done") {
+    const actions = $("wishActions");
+    actions.inert = false;
+    actions.classList.add("show");
+  }
 }
 
 function playSmallFireworks() {
@@ -1322,6 +1357,9 @@ function resetShow() {
   $("match").classList.remove("burnt");
   $("fuseLeft").removeAttribute("stroke-dasharray");
   $("skyWish").classList.remove("show");
+  $("wishActions").classList.remove("show");
+  $("wishActions").inert = true;
+  $("writeWishBtn").setAttribute("aria-expanded", "false");
   $("share").classList.remove("show");
   $("share").inert = true;
   $("announce").textContent = "";
@@ -1672,7 +1710,7 @@ addEventListener("pointerup", (event) => {
 
 // After the wish, a tap in the sky adds a firework
 addEventListener("pointerdown", (event) => {
-  if (state !== "done" || event.target.closest(".share, .sound, .fw-flower, .entry-gate")) return;
+  if (state !== "done" || event.target.closest(".share, .wish-actions, .sound, .fw-flower, .entry-gate")) return;
   addSmallFirework(event.clientX, event.clientY);
 });
 
@@ -1784,7 +1822,16 @@ $("share").addEventListener("submit", (event) => {
   else copyLink(url);
 });
 
+$("writeWishBtn").addEventListener("click", openShareCard);
+$("launchAgainBtn").addEventListener("click", resetShow);
+$("shareClose").addEventListener("click", closeShareCard);
 $("againBtn").addEventListener("click", resetShow);
+
+addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && root.classList.contains("board-open")) {
+    closeShareCard();
+  }
+});
 
 /* ---------- 17. Start ---------- */
 
