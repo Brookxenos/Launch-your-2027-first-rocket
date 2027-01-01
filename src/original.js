@@ -192,6 +192,15 @@ function resize() {
       root.style.setProperty("--board-h", `${$("share").offsetHeight}px`);
     }
   }
+  syncVisualViewport();
+}
+
+function syncVisualViewport() {
+  const vv = window.visualViewport;
+  const vvH = vv ? vv.height : window.innerHeight;
+  const kbInset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+  root.style.setProperty("--vv-h", `${Math.round(vvH)}px`);
+  root.style.setProperty("--kb-inset", `${Math.round(kbInset)}px`);
 }
 
 /* ---------- 6. Sky, clouds and city ---------- */
@@ -1306,6 +1315,7 @@ function openShareCard() {
   const actions = $("wishActions");
   actions.classList.remove("show");
   actions.inert = true;
+  syncVisualViewport();
   const card = $("share");
   card.inert = false;
   root.style.setProperty("--board-h", `${card.offsetHeight}px`);
@@ -1838,8 +1848,13 @@ addEventListener("keydown", (event) => {
 showNames();
 setupWebGL();
 buildCloud();
+syncVisualViewport();
 resize();
 addEventListener("resize", resize);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", syncVisualViewport);
+  window.visualViewport.addEventListener("scroll", syncVisualViewport);
+}
 requestAnimationFrame(animate);
 
 // The text is written with web fonts, so its points are found again once they are loaded
