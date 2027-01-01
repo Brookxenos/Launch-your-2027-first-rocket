@@ -1404,6 +1404,7 @@ const SONG = [
 const sound = {
   ctx: null,
   on: true,
+  tabHidden: false,
   fireworksMuted: false,
 
   // Browsers only allow sound after a click or a touch
@@ -1422,11 +1423,22 @@ const sound = {
       const data = this.noiseData.getChannelData(0);
       for (let i = 0; i < length; i++) data[i] = rand(-1, 1);
     }
-    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+    if (!this.tabHidden && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
   },
 
   setVolume() {
-    if (this.ctx) this.output.gain.value = this.on ? 0.7 : 0;
+    if (this.ctx) this.output.gain.value = this.on && !this.tabHidden ? 0.7 : 0;
+  },
+
+  setTabHidden(hidden) {
+    this.tabHidden = hidden;
+    if (!this.ctx) return;
+    this.setVolume();
+    if (hidden) {
+      if (this.ctx.state === "running") this.ctx.suspend().catch(() => {});
+    } else if (this.on && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
   },
 
   // Gets loud quickly, then fades out
@@ -1680,8 +1692,13 @@ if (fwFlower) {
 
 $("soundBtn").addEventListener("click", () => {
   sound.on = !sound.on;
+  if (sound.on) sound.unlock();
   sound.setVolume();
   $("soundBtn").setAttribute("aria-pressed", sound.on);
+});
+
+document.addEventListener("visibilitychange", () => {
+  sound.setTabHidden(document.hidden);
 });
 
 /* ---------- 16. Wish Board ---------- */
