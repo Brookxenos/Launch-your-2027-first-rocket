@@ -1,5 +1,5 @@
 /* ==========================================================
-   New Year Rocket Launch - Coding Stella
+   New Year Rocket Launch
    Greet a friend by adding names to the link:
    index.html?name=Rahul&from=Priya
    ========================================================== */
